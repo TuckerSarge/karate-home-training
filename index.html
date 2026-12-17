@@ -126,8 +126,23 @@ input[type=range]{padding:0}
   <details>
     <summary>メニューの書き出し／読み込み（バックアップ・共有用）</summary>
     <div class="btns">
-      <button id="btnExport">JSONを書き出す</button>
-      <button id="btnImport">JSONを読み込む</button>
+      <span style="position:relative;display:inline-flex">
+        <button id="btnExport" style="border-radius:10px 0 0 10px">JSONを書き出す</button>
+        <button id="btnExportArrow" style="border-radius:0 10px 10px 0;padding:12px 8px" title="書き出す範囲を選ぶ">▾</button>
+        <span id="exportDropdown" hidden style="position:absolute;top:calc(100% + 6px);left:0;z-index:60;
+          background:#262626;border:1px solid var(--line);border-radius:12px;padding:6px;min-width:230px;
+          box-shadow:0 10px 30px rgba(0,0,0,.6)"></span>
+      </span>
+      <span style="position:relative;display:inline-flex">
+        <button id="btnImport" style="border-radius:10px 0 0 10px">JSONを読み込む</button>
+        <button id="btnImportArrow" style="border-radius:0 10px 10px 0;padding:12px 8px" title="読み込み方を選ぶ">▾</button>
+        <span id="importDropdown" hidden style="position:absolute;top:calc(100% + 6px);left:0;z-index:60;
+          background:#262626;border:1px solid var(--line);border-radius:12px;padding:6px;min-width:230px;
+          box-shadow:0 10px 30px rgba(0,0,0,.6)">
+          <button data-import="append" style="display:block;width:100%;text-align:left;background:none">追加で読み込む</button>
+          <button data-import="replace" style="display:block;width:100%;text-align:left;background:none;color:#ff8a7a">置き換えて読み込む</button>
+        </span>
+      </span>
       <input type="file" id="fileInput" accept=".json,application/json" hidden>
     </div>
   </details>
@@ -1169,21 +1184,76 @@ async function startPlayback(fromIndex){
 }
 $("btnPlay").addEventListener("click",()=>startPlayback(0));
 
-$("btnExport").addEventListener("click",()=>{
-  const blob=new Blob([JSON.stringify(state.menus,null,2)],{type:"application/json"});
+function exportMenus(menus){
+  const blob=new Blob([JSON.stringify(menus,null,2)],{type:"application/json"});
   const a=document.createElement("a");
   a.href=URL.createObjectURL(blob);a.download="karate-menus.json";a.click();
   URL.revokeObjectURL(a.href);
+}
+$("btnExport").addEventListener("click",()=>exportMenus(state.menus));
+$("btnExportArrow").addEventListener("click",e=>{
+  e.stopPropagation();
+  const dd=$("exportDropdown");
+  dd.innerHTML='<div style="padding:8px 16px 2px;color:var(--muted);font-size:12px">書き出すメニューを選択</div>';
+  const boxes=[];
+  state.menus.forEach(m=>{
+    const label=document.createElement("label");
+    label.style.cssText="display:flex;align-items:center;gap:10px;padding:10px 16px;cursor:pointer";
+    const box=document.createElement("input");
+    box.type="checkbox";box.checked=(m===cur());
+    box.style.cssText="width:20px;height:20px;flex:0 0 auto";
+    const span=document.createElement("span");span.textContent=m.name;
+    label.appendChild(box);label.appendChild(span);
+    dd.appendChild(label);
+    boxes.push({box,menu:m});
+  });
+  const go=document.createElement("button");
+  go.textContent="選択したメニューを書き出す";
+  go.style.cssText="display:block;width:calc(100% - 12px);margin:6px;background:var(--accent);color:#141414;font-weight:700";
+  go.addEventListener("click",()=>{
+    const selected=boxes.filter(x=>x.box.checked).map(x=>x.menu);
+    if(!selected.length){alert("書き出すメニューを1つ以上選択してください");return}
+    dd.hidden=true;exportMenus(selected);
+  });
+  dd.appendChild(go);
+  dd.hidden=!dd.hidden;
 });
-$("btnImport").addEventListener("click",()=>$("fileInput").click());
+$("exportDropdown").addEventListener("click",e=>e.stopPropagation());
+let importMode="append";
+function startImport(mode){
+  if(mode==="replace"&&!confirm(
+    "既存のメニューはすべて削除され、読み込んだメニューに置き換えられます。よろしいですか？"))return;
+  importMode=mode;
+  $("fileInput").click();
+}
+$("btnImport").addEventListener("click",()=>startImport("append"));
+$("btnImportArrow").addEventListener("click",e=>{
+  e.stopPropagation();
+  const dd=$("importDropdown");dd.hidden=!dd.hidden;
+});
+$("importDropdown").addEventListener("click",e=>{
+  const mode=e.target.dataset&&e.target.dataset.import;
+  if(mode){$("importDropdown").hidden=true;startImport(mode)}
+});
+document.addEventListener("click",()=>{
+  $("exportDropdown").hidden=true;
+  $("importDropdown").hidden=true;
+});
 $("fileInput").addEventListener("change",async e=>{
   const f=e.target.files[0];if(!f)return;
   try{
     const data=JSON.parse(await f.text());
     if(!Array.isArray(data)||!data.length)throw new Error("形式が違います");
-    state.menus=data.map(normalize);
-    state.current=0;persist();renderMenus();
-    alert("読み込みました");
+    const imported=data.map(normalize);
+    if(importMode==="replace"){
+      state.menus=imported;
+      state.current=0;
+    }else{
+      state.current=state.menus.length;
+      state.menus=state.menus.concat(imported);
+    }
+    persist();renderMenus();
+    alert(importMode==="replace"?"置き換えて読み込みました":"追加で読み込みました");
   }catch(err){alert("読み込みに失敗しました: "+err.message)}
   e.target.value="";
 });
