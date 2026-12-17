@@ -1,4 +1,4 @@
-const CACHE = "karate-trainer-v34";
+const CACHE = "karate-trainer-v35";
 const ASSETS = [
   "./",
   "./index.html",
